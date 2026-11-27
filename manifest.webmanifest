@@ -1,0 +1,16 @@
+{
+  "name": "配達ルート管理",
+  "short_name": "配達ルート",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f3f5f6",
+  "theme_color": "#ffffff",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

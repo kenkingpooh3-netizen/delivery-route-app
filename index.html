@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="配達ルート">
+<title>配達ルート管理</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--teal:#159ca6;--navy:#19384b;--bg:#f3f5f6;--muted:#71808a;--line:#e4e9ec}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;color:#18252d}
+header{height:58px;background:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 16px;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:500}
+.brand{font-weight:800;font-size:18px;color:var(--navy)}.brand span{color:var(--teal)}
+main{max-width:760px;margin:auto;padding:12px 12px 92px}
+.tabs{display:flex;background:#fff;border-radius:13px;padding:4px;gap:4px;box-shadow:0 1px 4px #152b3510;margin-bottom:12px}
+.tabs button{flex:1;border:0;background:transparent;padding:11px 4px;border-radius:10px;color:#60717b;font-weight:700}
+.tabs button.active{background:#e5f5f5;color:#087f89}
+.panel{display:none}.panel.active{display:block}
+.card{background:#fff;border-radius:15px;padding:14px;margin-bottom:12px;box-shadow:0 2px 8px #1a34400c}
+.row{display:flex;align-items:center;gap:8px}.between{justify-content:space-between}
+input,select,textarea{font:inherit;border:1px solid #dce3e7;border-radius:10px;padding:12px;background:#fff;width:100%;min-width:0}
+button{font:inherit;cursor:pointer}.btn{border:0;border-radius:11px;background:var(--teal);color:#fff;padding:11px 14px;font-weight:700}
+.btn.secondary{background:#edf3f5;color:#284653}.btn.danger{background:#fff0f0;color:#b23c3c}.btn.small{padding:8px 10px;font-size:13px}
+.searchrow{display:flex;gap:7px}.searchrow input{flex:1}
+#map{height:43vh;min-height:260px;border-radius:14px;overflow:hidden;background:#e8edef}
+.muted{color:var(--muted);font-size:13px}.title{font-weight:800;margin:0 0 10px}
+.stop{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:13px;padding:11px;margin:8px 0;background:#fff}
+.stop.dragging{opacity:.45;border:2px dashed var(--teal)}.num{width:34px;height:34px;border-radius:11px;background:#e7f6f6;color:#087e88;display:grid;place-items:center;font-weight:900;flex-shrink:0}
+.stopinfo{flex:1;min-width:0}.stopinfo strong{display:block;font-size:15px}.address{font-size:12px;color:#687984;margin-top:4px;overflow-wrap:anywhere}
+.status{font-size:11px;padding:4px 7px;border-radius:20px;background:#edf2f4;color:#51616b;white-space:nowrap}.status.完了{background:#e7f6ec;color:#21834a}.status.不在{background:#fff2e3;color:#a65b12}.status.再配達{background:#fff0f0;color:#b43e3e}
+.grip{color:#94a2aa;font-size:20px;padding:0 2px}
+label{display:block;font-size:13px;font-weight:700;margin:10px 0 5px}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.statgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.stat{background:#f5f8f9;border-radius:12px;padding:12px 8px}.stat b{font-size:20px;display:block}.stat span{font-size:11px;color:var(--muted)}
+footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);padding:9px 12px calc(9px + env(safe-area-inset-bottom));display:flex;justify-content:center;z-index:600}
+footer .inner{display:flex;max-width:760px;width:100%;justify-content:space-around}footer button{border:0;background:none;color:#74838c;font-size:11px;font-weight:700}footer button.active{color:var(--teal)}footer .ico{display:block;font-size:20px;margin-bottom:2px}
+dialog{border:0;border-radius:18px;width:min(94vw,520px);padding:0;box-shadow:0 12px 50px #00192344}dialog::backdrop{background:#10232d77}.modalhead{padding:16px;border-bottom:1px solid var(--line);font-weight:800;display:flex;justify-content:space-between}.modalbody{padding:16px;max-height:75vh;overflow:auto}.modalactions{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--line)}.modalactions button{flex:1}
+.notice{background:#fff8e8;border:1px solid #f4dfae;border-radius:12px;padding:10px;color:#76551a;font-size:12px;line-height:1.5}
+.hidden{display:none!important}
+@media(min-width:650px){main{padding-top:20px}#map{height:420px}}
+</style>
+</head>
+<body>
+<header><div class="brand">配達<span>ルート</span>管理</div><button class="btn secondary small" id="exportBtn">データ出力</button></header>
+<main>
+<div class="tabs">
+<button class="active" data-tab="mapPanel">地図</button><button data-tab="listPanel">配達リスト</button><button data-tab="recordPanel">記録</button><button data-tab="settingsPanel">設定</button>
+</div>
+<section id="mapPanel" class="panel active">
+<div class="card">
+<div class="searchrow"><input id="addressSearch" placeholder="住所・郵便番号を検索"><button class="btn" id="searchBtn">検索</button></div>
+<p class="muted">検索結果を地図で確認し、「この場所に登録」から配達先を追加できます。</p>
+</div>
+<div id="map"></div>
+<div class="card row between"><span class="muted" id="mapMessage">地図をタップして場所を選択できます</span><button class="btn small" id="addPinBtn" disabled>この場所に登録</button></div>
+<div class="card"><div class="row between"><b>配達先</b><button class="btn secondary small" id="newStopBtn">＋ 荷物を登録</button></div><div id="mapStops" class="muted" style="margin-top:8px">登録した配達先がここに表示されます。</div></div>
+</section>
+<section id="listPanel" class="panel">
+<div class="card">
+<div class="row between"><div><h3 class="title">配達リスト</h3><div class="muted">長押ししてドラッグすると順番を変更できます</div></div><button class="btn small" id="addListBtn">＋ 登録</button></div>
+<div class="row" style="margin-top:12px"><select id="listFilter"><option value="未完了">未完了</option><option value="すべて">すべて</option><option value="完了">完了</option></select><button class="btn secondary small" id="sortReset">順番リセット</button></div>
+<div id="stopsList"></div>
+</div>
+</section>
+<section id="recordPanel" class="panel">
+<div class="card"><h3 class="title">配達記録</h3><div class="grid2"><select id="period"><option>今日</option><option>今週</option><option>今月</option><option>すべて</option></select><div class="muted" style="align-self:center">登録データから集計</div></div></div>
+<div class="card"><div class="statgrid"><div class="stat"><b id="doneCount">0</b><span>配達完了</span></div><div class="stat"><b id="missCount">0</b><span>不在</span></div><div class="stat"><b id="allCount">0</b><span>登録件数</span></div></div></div>
+<div class="card"><h3 class="title">配達履歴</h3><div id="history" class="muted">まだ記録がありません。</div></div>
+</section>
+<section id="settingsPanel" class="panel">
+<div class="card"><h3 class="title">設定</h3>
+<label><input type="checkbox" id="nearSort" style="width:auto"> 現在地から近い順に並べる（位置情報許可が必要）</label>
+<label><input type="checkbox" id="showNumbers" style="width:auto" checked> 地図に配達順番号を表示</label>
+<label>配達メモの初期表示</label><select id="memoDefault"><option>空欄</option><option>インターホンを押す</option><option>玄関前に置く</option></select>
+<hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
+<button class="btn secondary" id="importBtn">バックアップを読み込む</button><input type="file" id="importFile" accept="application/json" class="hidden">
+<button class="btn danger" id="clearBtn" style="margin-left:6px">全データ削除</button>
+<p class="notice" style="margin-top:14px">データはこのブラウザ内に保存されます。Safariの履歴・Webサイトデータを消去すると失われる場合があるため、定期的に「データ出力」でバックアップしてください。</p>
+</div>
+</section>
+</main>
+<footer><div class="inner"><button data-goto="mapPanel" class="active"><span class="ico">⌖</span>地図</button><button data-goto="listPanel"><span class="ico">▤</span>配達リスト</button><button data-goto="recordPanel"><span class="ico">▥</span>記録</button><button data-goto="settingsPanel"><span class="ico">⚙</span>設定</button></div></footer>
+<dialog id="stopDialog">
+<div class="modalhead"><span id="dialogTitle">配達先を登録</span><button id="closeDialog" class="btn secondary small">閉じる</button></div>
+<div class="modalbody">
+<input type="hidden" id="stopId">
+<label>配達先名・氏名</label><input id="name" placeholder="例：山田様">
+<label>住所・番地</label><input id="address" placeholder="例：滋賀県大津市〇〇町1-2-3">
+<div class="grid2"><div><label>電話番号</label><input id="phone" inputmode="tel" placeholder="任意"></div><div><label>依頼内容</label><select id="task"><option>配達</option><option>集荷</option></select></div></div>
+<div class="grid2"><div><label>時間帯指定</label><select id="time"><option>指定なし</option><option>午前中</option><option>12-14時</option><option>14-16時</option><option>16-18時</option><option>18-20時</option><option>19-21時</option><option>20-21時</option></select></div><div><label>置き配指定</label><select id="drop"><option>指定なし</option><option>玄関前</option><option>宅配BOX</option><option>ガスメーター</option><option>物置</option><option>車庫</option><option>自転車かご</option><option>受付／管理人</option></select></div></div>
+<label>配達状況</label><select id="status"><option>未配達</option><option>不在</option><option>再配達</option><option>完了</option></select>
+<label>メモ</label><textarea id="memo" rows="3" placeholder="配達時の注意事項"></textarea>
+<div class="muted" id="coordsText" style="margin-top:8px"></div>
+</div>
+<div class="modalactions"><button class="btn danger" id="deleteBtn">削除</button><button class="btn" id="saveBtn">保存する</button></div>
+</dialog>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const KEY='delivery-route-data-v1';
+let stops=JSON.parse(localStorage.getItem(KEY)||'[]'), selected=null, map=null, marker=null, pin=null;
+const save=()=>{localStorage.setItem(KEY,JSON.stringify(stops));render()};
+function escapeHTML(s=''){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function switchTab(id){document.querySelectorAll('.panel').forEach(x=>x.classList.toggle('active',x.id===id));document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x.dataset.tab===id));document.querySelectorAll('[data-goto]').forEach(x=>x.classList.toggle('active',x.dataset.goto===id));if(id==='mapPanel'&&map)setTimeout(()=>map.invalidateSize(),100)}
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
+document.querySelectorAll('[data-goto]').forEach(b=>b.onclick=()=>switchTab(b.dataset.goto));
+function render(){
+ const active=stops.filter(s=>s.status!=='完了'), filter=$('listFilter')?.value||'未完了';
+ const shown=filter==='すべて'?stops:filter==='完了'?stops.filter(s=>s.status==='完了'):active;
+ $('stopsList').innerHTML=shown.length?shown.map(s=>stopHTML(s)).join(''):'<p class="muted">荷物はまだ登録されていません。</p>';
+ $('mapStops').innerHTML=active.length?active.slice(0,4).map(s=>`<div style="padding:6px 0;border-bottom:1px solid #eee"><b>${s.order}. ${escapeHTML(s.name||'名前未登録')}</b><div class="muted">${escapeHTML(s.address)}</div></div>`).join(''):`<span class="muted">登録した配達先がここに表示されます。</span>`;
+ $('doneCount').textContent=stops.filter(s=>s.status==='完了').length;$('missCount').textContent=stops.filter(s=>s.status==='不在').length;$('allCount').textContent=stops.length;
+ $('history').innerHTML=stops.filter(s=>s.status==='完了'||s.status==='不在').length?stops.filter(s=>s.status==='完了'||s.status==='不在').map(s=>`<div style="padding:8px 0;border-bottom:1px solid #eee"><b>${escapeHTML(s.name||'名前未登録')}</b>　${escapeHTML(s.status)}<div class="muted">${escapeHTML(s.address)} ${s.updated?new Date(s.updated).toLocaleString('ja-JP'):''}</div></div>`).join(''):'まだ記録がありません。';
+ updateMarkers();
+}
+function stopHTML(s){return `<div class="stop" draggable="true" data-id="${s.id}"><span class="grip">⠿</span><div class="num">${s.order}</div><div class="stopinfo" onclick="editStop('${s.id}')"><strong>${escapeHTML(s.name||'名前未登録')} <span class="status ${s.status}">${s.status}</span></strong><div class="address">${escapeHTML(s.address)}</div><div class="muted">${escapeHTML(s.task)}・${escapeHTML(s.time)}${s.drop!=='指定なし'?'・'+escapeHTML(s.drop):''}</div></div><button class="btn secondary small" onclick="editStop('${s.id}')">編集</button></div>`}
+function renumber(){stops.forEach((s,i)=>s.order=i+1)}
+function openDialog(s=null,coords=null){
+ $('stopDialog').showModal();$('dialogTitle').textContent=s?'配達先を編集':'配達先を登録';$('stopId').value=s?.id||'';
+ for(const [id,key] of Object.entries({name:'name',address:'address',phone:'phone',task:'task',time:'time',drop:'drop',status:'status',memo:'memo'}))$(id).value=s?.[key]??(id==='task'?'配達':id==='time'||id==='drop'?'指定なし':id==='status'?'未配達':id==='memo'?$('memoDefault').value:'');
+ selected=coords|| (s?.lat!=null?{lat:s.lat,lng:s.lng}:null);$('coordsText').textContent=selected?`位置情報：${selected.lat.toFixed(5)}, ${selected.lng.toFixed(5)}`:'位置情報：未設定';
+ $('deleteBtn').style.visibility=s?'visible':'hidden';
+}
+window.editStop=id=>{const s=stops.find(x=>x.id===id);if(s)openDialog(s)};
+$('newStopBtn').onclick=$('addListBtn').onclick=()=>openDialog();
+$('closeDialog').onclick=()=>$('stopDialog').close();
+$('saveBtn').onclick=()=>{
+ const id=$('stopId').value, old=stops.find(s=>s.id===id), s={id:id||crypto.randomUUID(),name:$('name').value.trim(),address:$('address').value.trim(),phone:$('phone').value.trim(),task:$('task').value,time:$('time').value,drop:$('drop').value,status:$('status').value,memo:$('memo').value,lat:selected?.lat??old?.lat??null,lng:selected?.lng??old?.lng??null,updated:new Date().toISOString(),created:old?.created||new Date().toISOString(),order:old?.order||stops.length+1};
+ if(!s.address){alert('住所を入力してください');return}
+ if(old)Object.assign(old,s);else stops.push(s);renumber();$('stopDialog').close();save();
+};
+$('deleteBtn').onclick=()=>{const id=$('stopId').value;if(id&&confirm('この配達先を削除しますか？')){stops=stops.filter(s=>s.id!==id);renumber();$('stopDialog').close();save()}};
+$('listFilter').onchange=render;$('sortReset').onclick=()=>{stops.sort((a,b)=>new Date(a.created)-new Date(b.created));renumber();save()};
+let dragged=null;
+$('stopsList').addEventListener('dragstart',e=>{const el=e.target.closest('.stop');if(!el)return;dragged=el.dataset.id;el.classList.add('dragging');e.dataTransfer.effectAllowed='move'});
+$('stopsList').addEventListener('dragend',e=>{e.target.closest('.stop')?.classList.remove('dragging')});
+$('stopsList').addEventListener('dragover',e=>{e.preventDefault();const target=e.target.closest('.stop');if(!target||!dragged||target.dataset.id===dragged)return;const from=stops.findIndex(s=>s.id===dragged),to=stops.findIndex(s=>s.id===target.dataset.id);if(from<0||to<0)return;const [item]=stops.splice(from,1);stops.splice(to,0,item);renumber();render()});
+$('searchBtn').onclick=searchAddress;$('addressSearch').addEventListener('keydown',e=>{if(e.key==='Enter')searchAddress()});
+async function searchAddress(){const q=$('addressSearch').value.trim();if(!q)return; $('mapMessage').textContent='住所を検索しています…';try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=ja&q='+encodeURIComponent(q));const a=await r.json();if(!a.length)throw Error('見つかりません');const p={lat:+a[0].lat,lng:+a[0].lon};map.setView([p.lat,p.lng],17);setPin(p);$('mapMessage').textContent=a[0].display_name;selected=p;$('address').value=a[0].display_name;$('addPinBtn').disabled=false}catch(e){$('mapMessage').textContent='住所を見つけられませんでした。番地を省略して再検索してください。'}}
+function setPin(p){if(pin)pin.remove();pin=L.marker([p.lat,p.lng]).addTo(map)}
+$('addPinBtn').onclick=()=>openDialog(null,selected);
+function initMap(){if(!window.L){$('map').innerHTML='地図を読み込めません。インターネット接続を確認してください。';return}map=L.map('map').setView([35.017,135.854],13);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);map.on('click',async e=>{selected={lat:e.latlng.lat,lng:e.latlng.lng};setPin(selected);$('addPinBtn').disabled=false;$('mapMessage').textContent='地図上の地点を選択しました';try{const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${selected.lat}&lon=${selected.lng}&accept-language=ja`);const a=await r.json();$('mapMessage').textContent=a.display_name||'住所情報なし';$('address').value=a.display_name||''}catch{} });updateMarkers()}
+let markerLayer=null;
+function updateMarkers(){if(!map||!window.L)return;if(markerLayer)markerLayer.remove();markerLayer=L.layerGroup().addTo(map);if(!$('showNumbers')?.checked)return;stops.filter(s=>s.lat&&s.lng&&s.status!=='完了').forEach(s=>{const icon=L.divIcon({className:'',html:`<div style="background:#159ca6;color:white;border:2px solid white;border-radius:50%;width:30px;height:30px;display:grid;place-items:center;font-weight:800;box-shadow:0 2px 6px #3335">${s.order}</div>`,iconSize:[30,30],iconAnchor:[15,15]});L.marker([s.lat,s.lng],{icon}).bindPopup(`<b>${s.order}. ${escapeHTML(s.name)}</b><br>${escapeHTML(s.address)}`).addTo(markerLayer)})}
+$('showNumbers').onchange=render;
+$('exportBtn').onclick=()=>{const blob=new Blob([JSON.stringify(stops,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='delivery-backup.json';a.click();URL.revokeObjectURL(a.href)};
+$('importBtn').onclick=()=>$('importFile').click();$('importFile').onchange=async e=>{try{const data=JSON.parse(await e.target.files[0].text());if(!Array.isArray(data))throw 0;if(confirm('現在のデータを読み込んだデータで置き換えますか？')){stops=data;renumber();save()}}catch{alert('バックアップファイルを読み込めませんでした')}};
+$('clearBtn').onclick=()=>{if(confirm('すべての配達先を削除します。この操作は取り消せません。')){stops=[];save()}};
+$('nearSort').onchange=async e=>{if(!e.target.checked)return;if(!navigator.geolocation){alert('位置情報に対応していません');e.target.checked=false;return}navigator.geolocation.getCurrentPosition(pos=>{const {latitude:lat,longitude:lng}=pos.coords;stops.sort((a,b)=>distance(lat,lng,a)-distance(lat,lng,b));renumber();save()},()=>{alert('位置情報を取得できませんでした');e.target.checked=false})};
+function distance(lat,lng,s){if(s.lat==null)return Infinity;return Math.hypot(lat-s.lat,lng-s.lng)}
+render();initMap();
+if('serviceWorker'in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
+</script>
+</body></html>
